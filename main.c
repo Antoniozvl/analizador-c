@@ -54,6 +54,7 @@ int main(int argc, char **argv) {
     remove("output/arbol.txt");
     remove("output/ast.dot");
     remove("output/ast.png");
+    remove("output/semantico.txt");
     remove("output/errores.txt");
 
     // Inicializar errores (verificar si no es redundante, ya que la estructura se inicializa en cero al declararla)  !!!!
@@ -97,8 +98,8 @@ int main(int argc, char **argv) {
 
     /* 4. Fase 3: semántico (sólo si se ejecutó el parser y no hay errores sintácticos) */
     if (sintOk) {
-        //ejecutarSemantico(ast, &errores);
-        printf("[3/3] Semántico: %d errores\n", contarErrores(&errores, "semántico"));
+        ejecutarSemantico(ast, &errores, "output/semantico.txt");
+        printf("[3/3] Semántico: %d errores  -> semantico.txt\n", contarErrores(&errores, "semántico"));
     } else {
         printf("[3/3] Semántico: omitido (fase anterior con errores)\n");
     }
@@ -106,6 +107,8 @@ int main(int argc, char **argv) {
     /* 5. Reporte final de errores */
     escribirErrores(&errores, "output/errores.txt");
     printf("Total de errores: %d  -> errores.txt\n", errores.cantidad + errores.descartados);
+
+    liberarAST(ast);    // Libera el AST (liberarAST acepta NULL si no hubo AST)
 
     return (errores.cantidad == 0) ? 0 : 1;
 }

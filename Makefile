@@ -27,8 +27,14 @@ run: $(TARGET)	# run depende de analizador, si no existe lo compila primero
 
 # Comando "make pruebas" -> corre el analizador con cada archivo de pruebas/
 pruebas: $(TARGET)
+	@mkdir -p output
+	@: > output/errores_todas.txt
 	@for f in pruebas/*.c; do \
-	  echo "=== $$f"; ./$(TARGET) $$f; cat output/errores.txt; done
+	  echo "=== $$f"; \
+	  ./$(TARGET) $$f; \
+	  cat output/errores.txt; \
+	  { echo "=== $$f ==="; cat output/errores.txt; } >> output/errores_todos.txt; \
+	done
 
 
 # Elimina archivos objeto, dependencias, ejecutable y archivos de salida

@@ -11,6 +11,7 @@ typedef struct {
     int actual;
     FILE *archivoArbol;
     int nivelArbol;
+    int totalErrores;   // Cuántos errores se han detectado (solo se guarda el primero)
 } Parser;
 
 // Declaraciones anticipadas para seguir la gramática
@@ -108,15 +109,58 @@ static void avanzarToken(Parser *parser) {
     }
 }
 
-// Función auxiliar para registrar un error de sintaxis
+/* Función auxiliar para registrar un error de sintaxis.
+
+   MANEJO DE ERRORES
+   - Solo se guarda el PRIMER error: el parser no tiene recuperación, así que todo lo que venga después sería
+     consecuencia suyo (por ejemplo, un ';' faltante provocaba además "se esperaba '}'") y confundiría.
+   - A los mensajes "se esperaba ..." se les agrega qué se encontró en su lugar.
+   - Si el token que estorba está en una línea posterior, lo que "falta" va justo después del token anterior,
+     así que el error se reporta ahí (donde falta el ';' o el ')') y no en la línea siguiente. */
 static void registrarError(Parser *parser, const char *mensaje) {
     const Token *token = tokenActual(parser);
 
-    if (token == NULL) {
-        return; // No hay token actual para registrar el error
+    parser->totalErrores++;
+
+    if (parser->totalErrores > 1) {
+        return; // Ya hay un error registrado: los siguientes son consecuencia del primero
     }
 
-    agregarError(parser->errores, "sintáctico", token->linea, token->columna, "%s", mensaje);
+    if (token == NULL) {
+        return; // No hay token actual para dar la posición
+    }
+
+    int linea = token->linea;
+    int columna = token->columna;
+    char completo[512];   // más grande que MENSAJE_MAX: agregarError recorta si hace falta
+    snprintf(completo, sizeof completo, "%s", mensaje);
+
+    if (strncmp(mensaje, "se esperaba", 11) == 0) {
+        int esFin = (strcmp(token->tipo, "FIN") == 0);
+        char encontrado[80];
+
+        if (esFin) {
+            snprintf(encontrado, sizeof encontrado, "el final del archivo");
+        } else {
+            snprintf(encontrado, sizeof encontrado, "'%.60s'", token->lexema);
+        }
+
+        if (parser->actual > 0 && (esFin || token->linea > parser->tokens->items[parser->actual - 1].linea)) {
+            const Token *anterior = &parser->tokens->items[parser->actual - 1];
+            linea = anterior->linea;
+            columna = anterior->columna + (int)strlen(anterior->lexema);
+
+            if (esFin) {
+                snprintf(completo, sizeof completo, "%.150s, después de '%.60s', pero se llegó al final del archivo", mensaje, anterior->lexema);
+            } else {
+                snprintf(completo, sizeof completo, "%.130s, después de '%.60s', pero la línea %d empieza con %s", mensaje, anterior->lexema, token->linea, encontrado);
+            }
+        } else {
+            snprintf(completo, sizeof completo, "%.170s pero se encontró %s", mensaje, encontrado);
+        }
+    }
+
+    agregarError(parser->errores, "sintáctico", linea, columna, "%s", completo);
 }
 
 /* ------------------------------------------------------------------ */
@@ -201,7 +245,7 @@ static int esperarObligatorio(Parser *parser, const char *tipo, const char *lexe
 
     // Si el token esperado no se encuentra, registrar un error de sintaxis
     char mensaje[MENSAJE_MAX];
-    snprintf(mensaje, sizeof mensaje, "se esperaba '%s'", lexema);
+    snprintf(mensaje, sizeof mensaje, "se esperaba '%s'%s", lexema, strcmp(lexema, "{") == 0 ? " (el cuerpo debe ir entre llaves)" : "");
     registrarError(parser, mensaje);
     return 0; // Error de sintaxis registrado
 }
@@ -709,7 +753,7 @@ static Nodo *Asignacion(Parser *parser) {
     Nodo *nodo = NULL;
 
     if (token == NULL) {
-        registrarError(parser, "se esperaba una asignación)");
+        registrarError(parser, "se esperaba una asignación");
         finalizarProduccion(parser);
         return NULL; // Error de sintaxis: se esperaba una asignación
     }
@@ -851,10 +895,12 @@ static Nodo *AsigResto(Parser *parser, const char *nombre, int linea, int column
 
             if (nodo == NULL) {
                 registrarError(parser, "no se pudo crear el nodo de asignación");
+                free(operador);
             } else {
                 // Asignar el nombre de la variable, el operador de asignación y la expresión al nodo
+                // (el nodo se queda con la copia que devolvió OpAsig: antes se copiaba otra vez y la primera se perdía)
                 nodo->datos.asignacion.nombre = copiarTexto(nombre);
-                nodo->datos.asignacion.operador = copiarTexto(operador);
+                nodo->datos.asignacion.operador = operador;
                 nodo->datos.asignacion.expresion = Expr(parser);
 
                 if (nodo->datos.asignacion.nombre == NULL || nodo->datos.asignacion.operador == NULL || nodo->datos.asignacion.expresion == NULL) {
@@ -1645,6 +1691,7 @@ static Nodo *OrR(Parser *parser, Nodo *izquierda) {
 
         if (derecha == NULL) {
             registrarError(parser, "se esperaba una expresión después de '||'");
+            liberarAST(izquierda); // Libera lo construido hasta ahora
             finalizarProduccion(parser);
             return NULL; // Error de sintaxis: se esperaba una expresión
         }
@@ -1654,6 +1701,8 @@ static Nodo *OrR(Parser *parser, Nodo *izquierda) {
 
         if (nuevo == NULL) {
             registrarError(parser, "no se pudo crear el nodo de operación ||");
+            liberarAST(izquierda);
+            liberarAST(derecha);
             finalizarProduccion(parser);
             return NULL; // Error al crear el nodo de operación
         }
@@ -1710,6 +1759,7 @@ static Nodo *AndR(Parser *parser, Nodo *izquierda) {
 
         if (derecha == NULL) {
             registrarError(parser, "se esperaba una expresión después de '&&'");
+            liberarAST(izquierda); // Libera lo construido hasta ahora
             finalizarProduccion(parser);
             return NULL; // Error de sintaxis: se esperaba una expresión
         }
@@ -1719,6 +1769,8 @@ static Nodo *AndR(Parser *parser, Nodo *izquierda) {
 
         if (nuevo == NULL) {
             registrarError(parser, "no se pudo crear el nodo de operación &&");
+            liberarAST(izquierda);
+            liberarAST(derecha);
             finalizarProduccion(parser);
             return NULL; // Error al crear el nodo de operación
         }
@@ -1776,6 +1828,8 @@ static Nodo *EqR(Parser *parser, Nodo *izquierda) {
 
         if (derecha == NULL) {
             registrarError(parser, "se esperaba una expresión después del operador de igualdad");
+            free(lexema);
+            liberarAST(izquierda); // Libera lo construido hasta ahora
             finalizarProduccion(parser);
             return NULL; // Error de sintaxis: se esperaba una expresión
         }
@@ -1785,12 +1839,15 @@ static Nodo *EqR(Parser *parser, Nodo *izquierda) {
 
         if (nuevo == NULL) {
             registrarError(parser, "no se pudo crear el nodo de igualdad");
+            free(lexema);
+            liberarAST(izquierda);
+            liberarAST(derecha);
             finalizarProduccion(parser);
             return NULL; // Error al crear el nodo de igualdad
         }
 
         // Asignar el operador y los operandos al nodo
-        nuevo->datos.binOp.operador = copiarTexto(lexema);
+        nuevo->datos.binOp.operador = lexema; // El nodo se queda con la copia
         nuevo->datos.binOp.izquierda = izquierda;
         nuevo->datos.binOp.derecha = derecha;
 
@@ -1843,6 +1900,7 @@ static Nodo *RelR(Parser *parser, Nodo *izquierda) {
 
         if (derecha == NULL) {
             registrarError(parser, "se esperaba una expresión después del operador relacional");
+            liberarAST(izquierda); // Libera lo construido hasta ahora
             finalizarProduccion(parser);
             return NULL; // Error de sintaxis: se esperaba una expresión
         }
@@ -1852,6 +1910,8 @@ static Nodo *RelR(Parser *parser, Nodo *izquierda) {
 
         if (nuevo == NULL) {
             registrarError(parser, "no se pudo crear el nodo relacional");
+            liberarAST(izquierda);
+            liberarAST(derecha);
             finalizarProduccion(parser);
             return NULL; // Error al crear el nodo relacional
         }
@@ -1910,6 +1970,7 @@ static Nodo *AddR(Parser *parser, Nodo *izquierda) {
 
         if (derecha == NULL) {
             registrarError(parser, "se esperaba una expresión después del operador aritmético");
+            liberarAST(izquierda); // Libera lo construido hasta ahora
             finalizarProduccion(parser);
             return NULL;
         }
@@ -1919,6 +1980,8 @@ static Nodo *AddR(Parser *parser, Nodo *izquierda) {
 
         if (nuevo == NULL) {
             registrarError(parser, "no se pudo crear el nodo de suma o resta");
+            liberarAST(izquierda);
+            liberarAST(derecha);
             finalizarProduccion(parser);
             return NULL;
         }
@@ -1976,6 +2039,7 @@ static Nodo *MulR(Parser *parser, Nodo *izquierda) {
 
         if (derecha == NULL) {
             registrarError(parser, "se esperaba una expresión después del operador multiplicativo");
+            liberarAST(izquierda); // Libera lo construido hasta ahora
             finalizarProduccion(parser);
             return NULL; // Error de sintaxis: se esperaba una expresión
         }
@@ -1985,6 +2049,8 @@ static Nodo *MulR(Parser *parser, Nodo *izquierda) {
 
         if (nuevo == NULL) {
             registrarError(parser, "no se pudo crear el nodo multiplicativo");
+            liberarAST(izquierda);
+            liberarAST(derecha);
             finalizarProduccion(parser);
             return NULL;
         }
@@ -2193,6 +2259,7 @@ void ejecutarParser(const ListaTokens *tokens, ListaErrores *errores, Nodo **ast
         .actual = 0,
         .archivoArbol = archivoArbol,
         .nivelArbol = 0,
+        .totalErrores = 0,
     };
 
     // Almacenar cantidad de errores del lexer
@@ -2210,8 +2277,7 @@ void ejecutarParser(const ListaTokens *tokens, ListaErrores *errores, Nodo **ast
 
     // Verificar que se llegó al final de los tokens
     if (raiz != NULL && !esLexema(&parser, "FIN", "FIN")) {
-        fprintf(stderr, "Error: se esperaba el final de la entrada (FIN), pero hay tokens restantes.\n");
-        registrarError(&parser, "se esperaba el final de la entrada (FIN), pero hay tokens restantes");
+        registrarError(&parser, "se esperaba el final del archivo (nada puede ir después del cierre de main)");
     }
 
     // Cerrar el archivo de salida para el árbol de derivación
@@ -2223,9 +2289,10 @@ void ejecutarParser(const ListaTokens *tokens, ListaErrores *errores, Nodo **ast
     int erroresSintaxis = errores->cantidad > erroresIniciales || errores->descartados > descartadosIniciales;
 
     // Si no se contruyó el AST o hubo errores, libera el AST y establece el puntero a NULL
-    if (raiz == NULL || erroresSintaxis) {
+    if (raiz == NULL || erroresSintaxis || parser.totalErrores > 0) {
         liberarAST(raiz);
         *ast = NULL;
+        remove(ruta); // Un árbol incompleto no es un árbol de derivación válido
         return;
     }
 
