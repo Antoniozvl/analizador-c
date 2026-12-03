@@ -1,0 +1,66 @@
+ANÁLISIS SEMÁNTICO
+==================
+
+Resultado: 0 error(es) semántico(s) -> el programa es semánticamente correcto
+Tipos: int -> float permitido; no hay otras conversiones implícitas. Condiciones: bool o int.
+
+1. TABLA DE SÍMBOLOS (28 variable(s) declarada(s))
+------------------------------------------------
+Variable           Tipo    Ámbito  Nivel  Declarada en la línea
+edad               int     1        1      9
+altura             int     1        1      10
+peso               int     1        1      10
+contador           int     1        1      10
+promedio           float   1        1      11
+inicial            char    1        1      12
+activo             bool    1        1      13
+terminado          bool    1        1      14
+resultado          int     1        1      38
+parentesis         int     1        1      39
+modulo             int     1        1      40
+negativo           int     1        1      41
+expresionCompleja  int     1        1      42
+menor              bool    1        1      47
+mayor              bool    1        1      48
+menorIgual         bool    1        1      49
+mayorIgual         bool    1        1      50
+igual              bool    1        1      51
+diferente          bool    1        1      52
+condicion1         bool    1        1      57
+condicion2         bool    1        1      58
+condicion3         bool    1        1      59
+condicion4         bool    1        1      60
+condicion5         bool    1        1      61
+aprobado           bool    1        1      73
+i                  int     1        1      97
+temporal           int     9        2      100
+j                  int     12       2      114
+
+(Ámbito 1 = bloque de main; cada bloque { } y cada for abren un ámbito nuevo.)
+
+2. INTERPRETACIÓN SIMBÓLICA DE scanf Y printf (10 llamada(s))
+--------------------------------------------------------
+[línea 126] printf("Se alcanzó el límite de 3 iteraciones.\n")
+    imprime: Se alcanzó el límite de 3 iteraciones.\n
+[línea 138] scanf("%d", &edad)
+    lee un int (%d) y lo guarda en 'edad'  [variable int]
+[línea 139] scanf("%d %f %c", &altura, &promedio, &inicial)
+    lee un int (%d) y lo guarda en 'altura'  [variable int]
+    lee un float (%f) y lo guarda en 'promedio'  [variable float]
+    lee un char (%c) y lo guarda en 'inicial'  [variable char]
+[línea 144] printf("Hola, mundo\n")
+    imprime: Hola, mundo\n
+[línea 145] printf("Edad: %d\n", edad)
+    imprime: Edad: <edad: int>\n
+[línea 146] printf("Altura: %d, promedio: %f\n", altura, promedio)
+    imprime: Altura: <altura: int>, promedio: <promedio: float>\n
+[línea 147] printf("Resultado: %d, inicial: %c\n", resultado, inicial)
+    imprime: Resultado: <resultado: int>, inicial: <inicial: char>\n
+[línea 148] printf("Condiciones: %d %d %d\n", condicion1, condicion2, condicion3)
+    imprime: Condiciones: <condicion1: bool> <condicion2: bool> <condicion3: bool>\n
+[línea 153] printf("Operacion: %d\n", (edad + altura) * 2)
+    imprime: Operacion: <(edad + altura) * 2: int>\n
+[línea 154] printf("Logica: %d\n", (edad > 18) && activo)
+    imprime: Logica: <(edad > 18) && activo: bool>\n
+
+<expr: tipo> = valor que se calcula al ejecutar; si la expresión solo tiene constantes se muestra su valor.

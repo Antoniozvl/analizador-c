@@ -1,0 +1,2 @@
+=== pruebas/entrada.c ===
+Sin errores.
